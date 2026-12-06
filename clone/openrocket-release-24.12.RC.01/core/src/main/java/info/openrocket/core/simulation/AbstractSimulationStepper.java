@@ -357,6 +357,7 @@ public abstract class AbstractSimulationStepper implements SimulationStepper {
 		void storeData(SimulationStatus status) {
 		
 			FlightDataBranch dataBranch = status.getFlightDataBranch();
+			status.setPitchNaturalFrequency(computePitchNaturalFrequency(status));
 
 			dataBranch.setValue(FlightDataType.TYPE_THRUST_FORCE, thrustForce);
 			dataBranch.setValue(FlightDataType.TYPE_GRAVITY, gravity);
@@ -445,6 +446,23 @@ public abstract class AbstractSimulationStepper implements SimulationStepper {
 										forces.getCyaw() - forces.getCside() * rocketMass.getCM().x / flightConditions.getRefLength());
 				}
 			}
+		}
+
+		/** Backport the upstream pitch-period diagnostic used by TumbleDetector.
+		 * This only sets the detector's response time; forces and integration are unchanged.
+		 */
+		double computePitchNaturalFrequency(SimulationStatus status) {
+			if (!status.isLaunchRodCleared()) return 0.0;
+			if (flightConditions == null || rocketMass == null || forces == null || forces.getCP() == null
+					|| Double.isNaN(flightConditions.getAOA())) return Double.NaN;
+			double inertia = rocketMass.getLongitudinalInertia();
+			if (!(inertia > 0)) return Double.NaN;
+			double velocity = flightConditions.getVelocity();
+			Coordinate cp = forces.getCP();
+			double stiffness = 0.5 * flightConditions.getAtmosphericConditions().getDensity()
+					* velocity * velocity * flightConditions.getRefArea() * cp.weight
+					* (cp.x - rocketMass.getCM().x);
+			return stiffness >= 0 ? Math.sqrt(stiffness / inertia) : Double.NaN;
 		}
 
 		/**

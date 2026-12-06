@@ -69,6 +69,11 @@ public class SimulationStatus implements Cloneable, Monitorable {
 	private double maxZVelocity = Double.NEGATIVE_INFINITY;
 	private double startWarningsTime = RK4SimulationStepper.RECOMMENDED_MAX_TIME;
 	
+	/** Kinematic tumble history belongs to this flight branch. */
+	private TumbleDetector tumbleDetector = new TumbleDetector();
+	private boolean separatedStage = false;
+	private double pitchNaturalFrequency = Double.NaN;
+
 	private double effectiveLaunchRodLength;
 
 	// Set of all motors
@@ -206,6 +211,9 @@ public class SimulationStatus implements Cloneable, Monitorable {
 		this.landed = orig.landed;
 		this.maxZVelocity = orig.maxZVelocity;
 		this.startWarningsTime = orig.startWarningsTime;
+		this.tumbleDetector = new TumbleDetector(orig.tumbleDetector);
+		this.separatedStage = orig.separatedStage;
+		this.pitchNaturalFrequency = orig.pitchNaturalFrequency;
 		
 		this.configuration.copyStages(orig.configuration);
 
@@ -249,6 +257,17 @@ public class SimulationStatus implements Cloneable, Monitorable {
 		this.launchRodCleared = orig.launchRodCleared;
 		this.apogeeReached = orig.apogeeReached;
 	}
+
+	public TumbleDetector getTumbleDetector() { return tumbleDetector; }
+
+	public boolean isSeparatedStage() { return separatedStage; }
+
+	public void setSeparatedStage(boolean separatedStage) { this.separatedStage = separatedStage; }
+
+	/** Pitch natural frequency in rad/s; NaN if no restoring stiffness is defined. */
+	public double getPitchNaturalFrequency() { return pitchNaturalFrequency; }
+
+	void setPitchNaturalFrequency(double frequency) { this.pitchNaturalFrequency = frequency; }
 
 	public void setSimulationTime(double time) {
 		this.time = time;
@@ -573,6 +592,7 @@ public class SimulationStatus implements Cloneable, Monitorable {
 	public SimulationStatus clone() {
 		try {
 			SimulationStatus clone = (SimulationStatus) super.clone();
+			clone.tumbleDetector = new TumbleDetector(tumbleDetector);
 			return clone;
 		} catch (CloneNotSupportedException e) {
 			throw new BugException("CloneNotSupportedException?!?", e);

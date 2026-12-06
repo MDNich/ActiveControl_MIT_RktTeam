@@ -50,7 +50,8 @@ public abstract class Warning extends Message {
 		 */
 		public LargeAOA(double aoa) {
 			this.aoa = aoa;
-			setPriority(MessagePriority.NORMAL);
+			// Model-envelope information, consistent with upstream #3190.
+			setPriority(MessagePriority.LOW);
 		}
 
 		public double getAOA() {

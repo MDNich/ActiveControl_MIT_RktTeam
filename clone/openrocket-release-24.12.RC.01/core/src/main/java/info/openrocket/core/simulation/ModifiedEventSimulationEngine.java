@@ -289,32 +289,24 @@ public class ModifiedEventSimulationEngine implements SimulationEngine {
 //					}
 //				}
 				
-				// Check for fin stall and either set tumbling or LargeAOA warning depending on
-				// rocket stability margin
-				// Inhibited if already tumbling, parachutes deployed, or on the ground
-				if (!currentStatus.isTumbling() &&
-					(currentStatus.getDeployedRecoveryDevices().size() == 0) &&
-					!currentStatus.isLanded()) {
-                    //System.out.println("[JAVA] Tumbling");
-                    final double cp = currentStatus.getFlightDataBranch().getLast(FlightDataType.TYPE_CP_LOCATION);
-					final double cg = currentStatus.getFlightDataBranch().getLast(FlightDataType.TYPE_CG_LOCATION);
-					final double aoa = currentStatus.getFlightDataBranch().getLast(FlightDataType.TYPE_AOA);
-					final double margin =
-						currentStatus.getSimulationConditions().getAerodynamicCalculator().getStallMargin();
-
-					// large AOA -- stalling.					
-					if (margin < 0) {
-						// If we're stable, put a warning about large AOA
-						// note -- if cp is NaN (which it is while on the rod) cg > cp is false
-						if (cg > cp) {
-							// Not stable, so transition to tumbling
-							currentStatus.addEvent(new FlightEvent(FlightEvent.Type.TUMBLE, currentStatus.getSimulationTime()));
-						} else {
-							// Stable, so warning about AOA
-							if (currentStatus.recordWarnings()) {
-								currentStatus.addWarning(new Warning.LargeAOA(aoa));
-							}
-						}
+				// Port of upstream #3190: a brief high-AOA guide-departure transient
+				// is not evidence of tumbling. Do not decide instability from CP
+				// evaluated outside the high-AOA model envelope.
+				if (!currentStatus.isTumbling() && currentStatus.getDeployedRecoveryDevices().isEmpty()
+						&& !currentStatus.isLanded()) {
+					final FlightDataBranch branch = currentStatus.getFlightDataBranch();
+					final double aoa = branch.getLast(FlightDataType.TYPE_AOA);
+					final double airSpeed = branch.getLast(FlightDataType.TYPE_MACH_NUMBER)
+							* branch.getLast(FlightDataType.TYPE_SPEED_OF_SOUND);
+					final boolean tumbling = currentStatus.getTumbleDetector().update(
+							currentStatus.getSimulationTime(), currentStatus.isLaunchRodCleared(),
+							aoa, airSpeed, branch.getLast(FlightDataType.TYPE_AIR_DENSITY),
+							currentStatus.getPitchNaturalFrequency());
+					if (tumbling) {
+						currentStatus.addEvent(new FlightEvent(FlightEvent.Type.TUMBLE, currentStatus.getSimulationTime()));
+					} else if (currentStatus.getSimulationConditions().getAerodynamicCalculator().getStallMargin() < 0
+							&& !currentStatus.isSeparatedStage() && currentStatus.recordWarnings()) {
+						currentStatus.addWarning(new Warning.LargeAOA(aoa));
 					}
 				}
 
@@ -548,6 +540,7 @@ public class ModifiedEventSimulationEngine implements SimulationEngine {
 
 					// Create a new simulation branch for the booster
 					SimulationStatus boosterStatus = new SimulationStatus(currentStatus);
+					boosterStatus.setSeparatedStage(true);
 
 					// Prepare the new simulation branch
 					boosterStatus.setFlightDataBranch(new FlightDataBranch(boosterStage.getName(), boosterStage, currentStatus.getFlightDataBranch()));

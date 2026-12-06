@@ -125,6 +125,8 @@ public class FlightEventsTest extends BaseTestCase {
 		sim.getOptions().setISAAtmosphere(true);
 		sim.getOptions().setTimeStep(0.05);
 		sim.getOptions ().getAverageWindModel().setAverage(0.1);
+		// Filtered tumble timing must not depend on a randomly seeded gust.
+		sim.getOptions().getAverageWindModel().setStandardDeviation(0);
 		rocket.getSelectedConfiguration().setAllStages();
 		FlightConfigurationId fcid = rocket.getSelectedConfiguration().getFlightConfigurationID();
 		sim.setFlightConfigurationId(fcid);
@@ -193,6 +195,8 @@ public class FlightEventsTest extends BaseTestCase {
 		sim.getOptions().setISAAtmosphere(true);
 		sim.getOptions().setTimeStep(0.05);
 		sim.getOptions ().getAverageWindModel().setAverage(0.1);
+		// Filtered tumble timing must not depend on a randomly seeded gust.
+		sim.getOptions().getAverageWindModel().setStandardDeviation(0);
 		rocket.getSelectedConfiguration().setAllStages();
 		FlightConfigurationId fcid = rocket.getSelectedConfiguration().getFlightConfigurationID();
 		sim.setFlightConfigurationId(fcid);
@@ -217,6 +221,7 @@ public class FlightEventsTest extends BaseTestCase {
 		SimulationAbort simAbort = new SimulationAbort(SimulationAbort.Cause.TUMBLE_UNDER_THRUST);
 		
 		Warning warn = new Warning.HighSpeedDeployment(53.2, sideChutes);
+		Warning largeAOA = new Warning.LargeAOA(0);
 		
 		// events whose time is too variable to check are given a time of the max sim time
 		for (int b = 0; b < actualBranchCount; b++) {
@@ -235,6 +240,7 @@ public class FlightEventsTest extends BaseTestCase {
 						new FlightEvent(FlightEvent.Type.EJECTION_CHARGE, 2.11, centerBooster),
 						new FlightEvent(FlightEvent.Type.STAGE_SEPARATION, 2.11, centerBooster),
 						new FlightEvent(FlightEvent.Type.IGNITION, 2.11, sustainerBody),
+						new FlightEvent(FlightEvent.Type.SIM_WARN, 2.37, null, largeAOA),
 						new FlightEvent(FlightEvent.Type.SIM_ABORT, RK4SimulationStepper.RECOMMENDED_MAX_TIME, null, simAbort)
 				};
 
@@ -244,8 +250,9 @@ public class FlightEventsTest extends BaseTestCase {
 						new FlightEvent(FlightEvent.Type.BURNOUT, 2.11, centerBoosterBody),
 						new FlightEvent(FlightEvent.Type.EJECTION_CHARGE, 2.11, centerBooster),
 						new FlightEvent(FlightEvent.Type.STAGE_SEPARATION, 2.11, centerBooster),
-						new FlightEvent(FlightEvent.Type.TUMBLE, 2.38, null),
-						new FlightEvent(FlightEvent.Type.APOGEE, 3.89, rocket),
+						// Sustained high AOA now has to survive the detector's dwell filter.
+						new FlightEvent(FlightEvent.Type.TUMBLE, 2.70, null),
+						new FlightEvent(FlightEvent.Type.APOGEE, 3.61, rocket),
 						new FlightEvent(FlightEvent.Type.GROUND_HIT, RK4SimulationStepper.RECOMMENDED_MAX_TIME, null),
 						new FlightEvent(FlightEvent.Type.SIMULATION_END, RK4SimulationStepper.RECOMMENDED_MAX_TIME, null)
 				};
@@ -311,6 +318,7 @@ public class FlightEventsTest extends BaseTestCase {
 				// event times that are dependent on simulation step time shouldn't be held to
 				// tighter bounds than that
 				double epsilon = (actual.getType() == FlightEvent.Type.TUMBLE) ||
+					(actualWarning instanceof Warning.LargeAOA) ||
 					(actual.getType() == FlightEvent.Type.APOGEE) ||
 					(actual.getType() == FlightEvent.Type.GROUND_HIT) ||
 					(actual.getType() == FlightEvent.Type.SIMULATION_END) ? (5 * sim.getOptions().getTimeStep())
